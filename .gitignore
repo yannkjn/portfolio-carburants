@@ -1,0 +1,19 @@
+# Données volumineuses : téléchargeables depuis data.economie.gouv.fr
+prix-carburants-quotidien.csv
+*.csv
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# macOS
+.DS_Store
+
+# Environnements de développement
+.vscode/
+.idea/

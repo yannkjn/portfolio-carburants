@@ -1,0 +1,77 @@
+# ⛽ Prix des carburants en France — Dashboard interactif
+
+Dashboard d'analyse des prix des carburants dans les ~10 000 stations-service
+françaises, construit avec **Python, Streamlit et Plotly** à partir des données
+publiques de la DGCCRF.
+
+> _Capture d'écran à ajouter après publication_
+
+## Fonctionnalités
+
+- **Carte interactive de France** : chaque station est un point coloré selon son prix
+  (vert = pas cher, rouge = cher), avec cadrage automatique sur la sélection
+- **Survol détaillé** : commune, adresse et prix de chaque station
+- **Filtres** : carburant (Gazole, SP95, E10, E85, GPLc...) et départements
+- **KPIs** : nombre de relevés, prix moyen, prix min et max
+- **Analyses** : distribution des prix, top 15 des départements les moins chers
+- **Réglages d'affichage** : taille et opacité des points, recentrage automatique
+
+## Données
+
+- Source : [Prix des carburants en France - Flux quotidien](https://data.economie.gouv.fr/explore/dataset/prix-carburants-quotidien/api/)
+  (DGCCRF, data.economie.gouv.fr)
+- **Couverture** : stations-service ouvertes au public, pour lesquelles la déclaration
+  des prix est obligatoire (environ 10 000 stations)
+- **Fraîcheur** : mise à jour quotidienne, état des prix relevés la veille
+- **Limites** : ne sont listées que les stations ayant relevé le carburant sélectionné
+  ce jour-là ; les stations fermées ou en rupture n'apparaissent pas
+
+## Méthode et choix techniques
+
+Nettoyage des données (autant d'étapes que d'erreurs rencontrées, chacune documentée) :
+
+- **Relevés manquants** : seules les lignes avec un prix et une position valide sont conservées
+- **Format des prix** : détection automatique de l'ordre de grandeur (certains flux
+  fournissent des entiers à diviser par 1 000, d'autres des euros)
+- **Codes département** : traités en texte pour gérer les valeurs manquantes et la
+  Corse (`2A`, `2B`), avec zéro initial pour les codes à 1 chiffre
+- **Coordonnées** : extraction latitude/longitude depuis le champ `geom` (`"lat,lon"`)
+- **Casse** : harmonisation des communes et adresses (`VELIZY-VILLACOUBLAY` →
+  `Vélizy-Villacoublay`), méthode `.title()` avec ses limites connues
+
+Choix de visualisation :
+
+- **Échelle de couleur calée sur les quantiles (2 % / 98 %)** pour éviter que quelques
+  prix extrêmes écrasent le dégradé
+- **Survol personnalisé** via `hovertemplate` pour une lisibilité maximale
+- **Cadrage automatique** avec un zoom adapté à l'étendue géographique sélectionnée
+  (limitation Streamlit connue : le zoom manuel est réinitialisé à chaque interaction,
+  le recentrage automatique en tire parti)
+
+## Lancer en local
+
+```bash
+pip install streamlit pandas plotly
+# Placer le CSV "prix-carburants-quotidien.csv" dans le dossier
+streamlit run app.py
+```
+
+Le dashboard s'ouvre sur http://localhost:8501
+
+## Perspectives d'évolution
+
+- [x] Charger les données réelles DGCCRF
+- [x] Carte colorée par prix
+- [x] Cadrage automatique et réglages d'affichage
+- [ ] Basculer sur l'API du flux instantané v2 (mise à jour toutes les 10 min,
+      champ enseigne inclus) pour des données toujours fraîches
+- [ ] Analyse des prix par enseigne (TotalEnergies, Leclerc, ...)
+- [ ] Déploiement sur Streamlit Community Cloud
+
+## Stack
+
+Python 3 · pandas · Streamlit · Plotly
+
+## Auteur
+
+Yann Kerjan — projet portfolio data analyst
