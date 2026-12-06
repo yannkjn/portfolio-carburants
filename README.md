@@ -4,6 +4,8 @@ Dashboard d'analyse des prix des carburants dans les ~10 000 stations-service
 françaises, construit avec **Python, Streamlit et Plotly** à partir des données
 publiques de la DGCCRF.
 
+**🚀 Démo en ligne : https://prix-carburants-france.streamlit.app/**
+
 ![Aperçu du dashboard](portfolio-carburants_2026-12-06.jpg)
 
 ## Fonctionnalités
@@ -74,7 +76,8 @@ Le dashboard s'ouvre sur http://localhost:8501
       avec repli sur fichier local
 - [ ] Ajouter les enseignes (jeu « amélioré » de transport.data.gouv.fr, enseignes
       issues d'OpenStreetMap) et une analyse des prix par enseigne
-- [ ] Déploiement sur Streamlit Community Cloud
+- [x] Déploiement sur Streamlit Community Cloud :
+      https://prix-carburants-france.streamlit.app/
 
 ## Stack
 
