@@ -4,7 +4,7 @@ Dashboard d'analyse des prix des carburants dans les ~10 000 stations-service
 françaises, construit avec **Python, Streamlit et Plotly** à partir des données
 publiques de la DGCCRF.
 
-> _Capture d'écran à ajouter après publication_
+![Aperçu du dashboard](portfolio-carburants_2026-12-06.jpg)
 
 ## Fonctionnalités
 

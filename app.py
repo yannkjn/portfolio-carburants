@@ -14,7 +14,7 @@ import plotly.express as px
 
 st.set_page_config(page_title="Prix des carburants en France", layout="wide")
 st.title("⛽ Prix des carburants en France")
-st.caption("Projet portfolio - données de démonstration")
+st.caption("Données officielles DGCCRF - flux quotidien")
 
 # ---------------------------------------------------------------- données
 @st.cache_data
