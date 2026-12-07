@@ -18,64 +18,22 @@ st.title("⛽ Prix des carburants en France")
 st.caption("Données officielles DGCCRF - flux instantané")
 
 # ---------------------------------------------------------------- données
+# Même API officielle, avec les libellés : fournit en plus Département, Région,
+# Automate 24-24 et les ruptures détaillées (découvert via le "harvest.uri" de
+# la fiche data.gouv du jeu "amélioré" : les deux sources sont identiques)
 API_V2 = ("https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/"
-          "prix-des-carburants-en-france-flux-instantane-v2/exports/csv")
+          "prix-des-carburants-en-france-flux-instantane-v2/exports/csv"
+          "?use_labels=true")
 
 # Colonnes de prix du flux instantané (format large : 1 ligne = 1 station)
 PRIX_V2 = {
-    "gazole_prix": "Gazole",
-    "sp95_prix": "SP95",
-    "sp98_prix": "SP98",
-    "e10_prix": "E10",
-    "e85_prix": "E85",
-    "gplc_prix": "GPLc",
+    "Prix Gazole": "Gazole",
+    "Prix SP95": "SP95",
+    "Prix SP98": "SP98",
+    "Prix E10": "E10",
+    "Prix E85": "E85",
+    "Prix GPLc": "GPLc",
 }
-
-# Noms officiels des départements (le flux v2 ne fournit que le code postal)
-DEPARTEMENTS = {
-    "01": "Ain", "02": "Aisne", "03": "Allier", "04": "Alpes-de-Haute-Provence",
-    "05": "Hautes-Alpes", "06": "Alpes-Maritimes", "07": "Ardèche",
-    "08": "Ardennes", "09": "Ariège", "10": "Aube", "11": "Aude",
-    "12": "Aveyron", "13": "Bouches-du-Rhône", "14": "Calvados",
-    "15": "Cantal", "16": "Charente", "17": "Charente-Maritime",
-    "18": "Cher", "19": "Corrèze", "2A": "Corse-du-Sud", "2B": "Haute-Corse",
-    "21": "Côte-d'Or", "22": "Côtes-d'Armor", "23": "Creuse",
-    "24": "Dordogne", "25": "Doubs", "26": "Drôme", "27": "Eure",
-    "28": "Eure-et-Loir", "29": "Finistère", "30": "Gard", "31": "Haute-Garonne",
-    "32": "Gers", "33": "Gironde", "34": "Hérault", "35": "Ille-et-Vilaine",
-    "36": "Indre", "37": "Indre-et-Loire", "38": "Isère", "39": "Jura",
-    "40": "Landes", "41": "Loir-et-Cher", "42": "Loire", "43": "Haute-Loire",
-    "44": "Loire-Atlantique", "45": "Loiret", "46": "Lot", "47": "Lot-et-Garonne",
-    "48": "Lozère", "49": "Maine-et-Loire", "50": "Manche", "51": "Marne",
-    "52": "Haute-Marne", "53": "Mayenne", "54": "Meurthe-et-Moselle",
-    "55": "Meuse", "56": "Morbihan", "57": "Moselle", "58": "Nièvre",
-    "59": "Nord", "60": "Oise", "61": "Orne", "62": "Pas-de-Calais",
-    "63": "Puy-de-Dôme", "64": "Pyrénées-Atlantiques", "65": "Hautes-Pyrénées",
-    "66": "Pyrénées-Orientales", "67": "Bas-Rhin", "68": "Haut-Rhin",
-    "69": "Rhône", "70": "Haute-Saône", "71": "Saône-et-Loire",
-    "72": "Sarthe", "73": "Savoie", "74": "Haute-Savoie", "75": "Paris",
-    "76": "Seine-Maritime", "77": "Seine-et-Marne", "78": "Yvelines",
-    "79": "Deux-Sèvres", "80": "Somme", "81": "Tarn", "82": "Tarn-et-Garonne",
-    "83": "Var", "84": "Vaucluse", "85": "Vendée", "86": "Vienne",
-    "87": "Haute-Vienne", "88": "Vosges", "89": "Yonne", "90": "Territoire de Belfort",
-    "91": "Essonne", "92": "Hauts-de-Seine", "93": "Seine-Saint-Denis",
-    "94": "Val-de-Marne", "95": "Val-d'Oise", "971": "Guadeloupe",
-    "972": "Martinique", "973": "Guyane", "974": "La Réunion",
-    "976": "Mayotte",
-}
-
-
-def _departement_depuis_cp(cp: pd.Series) -> pd.Series:
-    """Code postal -> code de département ('78', '2A', '974'...)."""
-    cp = cp.astype(str).str.zfill(5)
-    code = cp.str[:2]
-    # Corse : les cp 20xxx sont répartis entre 2A et 2B
-    corse = code == "20"
-    code = code.where(~corse, np.where(cp <= "20179", "2A", "2B"))
-    # Outre-mer : 97x et 976
-    outre_mer = cp.str.startswith("97")
-    code = code.where(~outre_mer, cp.str[:3])
-    return code
 
 
 @st.cache_data(ttl=600, show_spinner="Chargement des données DGCCRF...")
@@ -105,16 +63,22 @@ def charger_donnees() -> pd.DataFrame:
     # présente dans le flux, qui entre en conflit avec notre valeur aplatie)
     df = df.drop(columns=["prix"], errors="ignore")
 
+    # Colonnes d'identification / localisation, libellées
+    df = df.rename(columns={"Code postal": "code_postal",
+                             "Adresse": "adresse",
+                             "Ville": "ville"})
+
     # Format large -> format long : 1 ligne par station et par carburant
-    df = df.rename(columns={"cp": "code_postal"})
     prix = df.melt(
-        id_vars=["id", "code_postal", "adresse", "ville", "geom"],
+        id_vars=["id", "code_postal", "adresse", "ville", "geom",
+                 "code_departement", "Département", "Région",
+                 "Automate 24-24 (oui/non)", "Carburants en rupture definitive"],
         value_vars=list(PRIX_V2),
         var_name="carburant_col",
         value_name="prix",
     ).dropna(subset=["prix"])
     prix["carburant"] = prix["carburant_col"].map(PRIX_V2)
-    prix = prix.dropna(subset=["geom", "ville"])
+    prix = prix.dropna(subset=["geom", "ville", "code_departement", "Département"])
 
     # Attention : les colonnes latitude/longitude du flux v2 sont en
     # Lambert-93 (des mètres !). Les vraies coordonnées sont dans "geom",
@@ -132,14 +96,28 @@ def charger_donnees() -> pd.DataFrame:
     prix["ville"] = prix["ville"].astype(str).str.title()
     prix["adresse"] = prix["adresse"].astype(str).str.title()
 
-    # Département : déduit du code postal (le flux v2 ne le fournit pas)
-    prix["code_dep"] = _departement_depuis_cp(prix["code_postal"])
-    prix = prix[prix["code_dep"].isin(DEPARTEMENTS)]
-    prix["departement"] = prix["code_dep"].map(DEPARTEMENTS)
-    prix["departement"] = prix["code_dep"] + " - " + prix["departement"]
+    # Département : colonne officielle du flux (remplace l'heuristique
+    # code postal utilisée en V1)
+    prix["departement"] = (prix["code_departement"].astype(str).str.strip()
+                           + " - " + prix["Département"].astype(str))
 
-    return prix[["carburant", "prix", "departement", "ville", "adresse",
-                 "latitude", "longitude"]].reset_index(drop=True)
+    # Région, automate 24h/24 et ruptures définitives, conservés pour les filtres
+    prix["region"] = prix["Région"].astype(str)
+    prix["automate_24"] = (prix["Automate 24-24 (oui/non)"]
+                           .astype(str).str.lower().eq("oui"))
+
+    # Ruptures définitives : les carburants concernés n'ont pas de prix, ils
+    # n'apparaissent donc pas dans le tableau. On compte les stations en
+    # rupture par carburant pour l'afficher comme information.
+    ruptures_flux = df["Carburants en rupture definitive"].fillna("").str.lower()
+    st.session_state["ruptures"] = {
+        nom: int(ruptures_flux.str.contains(nom.lower()).sum())
+        for nom in PRIX_V2.values()
+    }
+
+    return prix[["carburant", "prix", "departement", "region", "ville",
+                 "adresse", "latitude", "longitude", "automate_24"]
+                ].reset_index(drop=True)
 
 
 def _preparer_quotidien(df: pd.DataFrame) -> pd.DataFrame:
@@ -160,8 +138,12 @@ def _preparer_quotidien(df: pd.DataFrame) -> pd.DataFrame:
         ~df["departement"].str.fullmatch(r"\d"), df["departement"].str.zfill(2)
     )
     df["departement"] = df["departement"] + " - " + df["Département"].astype(str)
-    return df[["carburant", "prix", "departement", "ville", "adresse",
-               "latitude", "longitude"]].copy()
+    # Colonnes de la V2 absentes du flux quotidien : valeurs neutres
+    df["region"] = "Inconnue"
+    df["automate_24"] = False
+    st.session_state["ruptures"] = {}
+    return df[["carburant", "prix", "departement", "region", "ville",
+               "adresse", "latitude", "longitude", "automate_24"]].copy()
 
 
 df = charger_donnees()
@@ -176,12 +158,23 @@ departement = st.sidebar.multiselect(
 
 vues = df[(df["carburant"] == carburant) & (df["departement"].isin(departement))]
 
+# Filtres qualité de service
+if st.sidebar.checkbox("Uniquement les stations 24h/24", value=False):
+    vues = vues[vues["automate_24"]]
+
 # ---------------------------------------------------------------- KPIs
 col1, col2, col3, col4 = st.columns(4)
 col1.metric("Relevés de prix", len(vues))
 col2.metric("Prix moyen", f"{vues['prix'].mean():.3f} €/L")
 col3.metric("Le moins cher", f"{vues['prix'].min():.3f} €/L")
 col4.metric("Le plus cher", f"{vues['prix'].max():.3f} €/L")
+
+# Information ruptures (affichée comme note, pas comme filtre : les stations
+# en rupture définitive d'un carburant n'ont pas de prix et ne sont pas dans les données)
+nb_ruptures = st.session_state.get("ruptures", {}).get(carburant)
+if nb_ruptures:
+    st.caption(f"ℹ️ {nb_ruptures} stations en rupture définitive de {carburant} "
+               "(sans prix relevé) n'apparaissent pas sur la carte.")
 
 # ---------------------------------------------------------------- carte + graphiques
 st.subheader(f"Carte des stations ({carburant})")
@@ -235,11 +228,27 @@ with col_g1:
 with col_g2:
     prix_departement = (vues.groupby("departement")["prix"].mean()
                         .sort_values().head(15).reset_index())
-    st.plotly_chart(
-        px.bar(prix_departement, x="departement", y="prix",
-               title="Les 15 départements les moins chers (prix moyen €/L)"),
-        use_container_width=True,
-    )
+    fig_dep = px.bar(prix_departement, x="departement", y="prix",
+                     title="Les 15 départements les moins chers (prix moyen €/L)")
+    # Axe tronqué pour rendre les écarts visibles (les prix sont tous du même
+    # ordre de grandeur) : noté explicitement, car tronquer un bar chart
+    # exagère visuellement les différences
+    fig_dep.update_yaxes(range=[prix_departement["prix"].min() - 0.05,
+                                prix_departement["prix"].max() + 0.05])
+    st.plotly_chart(fig_dep, use_container_width=True)
+    st.caption("⚠️ Axe vertical tronqué (ne part pas de 0) pour rendre "
+               "les écarts visibles.")
+
+st.subheader(f"Prix moyen par région ({carburant})")
+prix_region = (vues.groupby("region")["prix"].mean()
+               .sort_values().reset_index())
+fig_region = px.bar(prix_region, x="region", y="prix",
+                    title="Prix moyen par région (€/L)")
+fig_region.update_yaxes(range=[prix_region["prix"].min() - 0.05,
+                               prix_region["prix"].max() + 0.05])
+st.plotly_chart(fig_region, use_container_width=True)
+st.caption("⚠️ Axe vertical tronqué (ne part pas de 0) pour rendre "
+           "les écarts visibles.")
 
 st.subheader("Détail des stations")
 st.dataframe(vues.sort_values("prix"), use_container_width=True, height=300)
