@@ -6,7 +6,7 @@ publiques de la DGCCRF.
 
 **🚀 Démo en ligne : https://prix-carburants-france.streamlit.app/**
 
-![Aperçu du dashboard](portfolio-carburants_2026-12-07.jpg)
+![Aperçu du dashboard](portfolio-carburants_2026-12-11.jpg)
 
 ## Fonctionnalités
 
