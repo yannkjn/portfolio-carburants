@@ -2,6 +2,17 @@
 prix-carburants-quotidien.csv
 *.csv
 
+# Exception : table des enseignes, petite (Ko) et lente à produire
+# (pipeline OSM + Sirene) : le dépôt l'embarque pour l'application
+!stations_finales.csv
+
+# Extraction OSM régionale (Geofabrik) : 325 Mo, téléchargeable
+*.osm.pbf
+
+# Secrets (clé API INSEE, jetons) : jamais dans le dépôt
+insee.env
+*.env
+
 # Python
 __pycache__/
 *.pyc

@@ -3,3 +3,7 @@ pandas>=2.0
 plotly>=5.24
 requests>=2.31
 numpy>=1.26
+
+# Pipeline enseignes (OSM × Sirene) — cf. README
+scipy>=1.10     # index spatial KD-tree (fusion_nationale.py)
+osmium>=4.0     # parsing des extractions .osm.pbf (osm_stations.py)

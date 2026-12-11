@@ -115,7 +115,7 @@ def charger_donnees() -> pd.DataFrame:
         for nom in PRIX_V2.values()
     }
 
-    return prix[["carburant", "prix", "departement", "region", "ville",
+    return prix[["id", "carburant", "prix", "departement", "region", "ville",
                  "adresse", "latitude", "longitude", "automate_24"]
                 ].reset_index(drop=True)
 
@@ -142,11 +142,28 @@ def _preparer_quotidien(df: pd.DataFrame) -> pd.DataFrame:
     df["region"] = "Inconnue"
     df["automate_24"] = False
     st.session_state["ruptures"] = {}
-    return df[["carburant", "prix", "departement", "region", "ville",
+    return df[["id", "carburant", "prix", "departement", "region", "ville",
                "adresse", "latitude", "longitude", "automate_24"]].copy()
 
 
 df = charger_donnees()
+
+# ------------------------------------------------------------- enseignes
+# Table des enseignes dérivée par le pipeline du projet (fusion DGCCRF x
+# OSM x Sirene, cf. fusion_nationale.py) : versionnée avec le dépôt.
+# Une station sans enseigne identifiée devient "Non identifiée".
+try:
+    enseignes = pd.read_csv("stations_finales.csv", dtype={"id_dgccrf": str})
+    # identifiants au format texte des deux côtés ("1" != 1 en jointure)
+    df["id"] = df["id"].astype(str).str.replace(r"\.0$", "", regex=True)
+    df = df.merge(enseignes[["id_dgccrf", "marque"]],
+                  left_on="id", right_on="id_dgccrf", how="left")
+    df = df.drop(columns=["id_dgccrf"])
+except FileNotFoundError:
+    df["marque"] = ""
+    st.warning("stations_finales.csv introuvable : lancez fusion_nationale.py "
+               "pour enrichir l'app des enseignes.")
+df["marque"] = df["marque"].fillna("").replace("", "Non identifiée")
 
 # ---------------------------------------------------------------- filtres
 st.sidebar.header("Filtres")
@@ -157,6 +174,14 @@ departement = st.sidebar.multiselect(
 )
 
 vues = df[(df["carburant"] == carburant) & (df["departement"].isin(departement))]
+
+# Filtre enseigne : vide = toutes. Triées par nombre de stations.
+enseigne = st.sidebar.multiselect(
+    "Enseigne (vide = toutes)",
+    df["marque"].value_counts().index.tolist(),
+)
+if enseigne:
+    vues = vues[vues["marque"].isin(enseigne)]
 
 # Filtres qualité de service
 if st.sidebar.checkbox("Uniquement les stations 24h/24", value=False):
@@ -206,14 +231,15 @@ fig_carte = px.scatter_map(
     zoom=zoom_carte,
     center=center_carte,
     map_style="open-street-map",
-    hover_data={"ville": True, "adresse": True, "prix": ":.3f",
-                "latitude": False, "longitude": False},
+    hover_data={"marque": True, "ville": True, "adresse": True,
+                "prix": ":.3f", "latitude": False, "longitude": False},
     labels={"prix": "Prix (€/L)"},
 )
 fig_carte.update_traces(
     marker={"size": taille},
-    hovertemplate=("<b>%{customdata[0]}</b><br>%{customdata[1]}"
-                   "<br>Prix : %{customdata[2]:.3f} €/L<extra></extra>"),
+    hovertemplate=("<b>%{customdata[0]}</b> — %{customdata[1]}"
+                   "<br>%{customdata[2]}"
+                   "<br>Prix : %{customdata[3]:.3f} €/L<extra></extra>"),
 )
 # uirevision : conserve le zoom/déplacement de l'utilisateur entre les mises à jour
 fig_carte.update_layout(margin={"r": 0, "t": 0, "l": 0, "b": 0}, uirevision="carte-carburants")
@@ -250,11 +276,29 @@ st.plotly_chart(fig_region, use_container_width=True)
 st.caption("⚠️ Axe vertical tronqué (ne part pas de 0) pour rendre "
            "les écarts visibles.")
 
+st.subheader("Prix moyen par enseigne")
+# Enseignes avec au moins 10 relevés dans la sélection courante : en
+# dessous, la moyenne n'est pas significative (une station isolee dirait tout)
+comptes = vues["marque"].value_counts()
+marques_fiables = comptes[comptes >= 10].index
+prix_marque = (vues[vues["marque"].isin(marques_fiables)]
+               .groupby("marque")["prix"].mean().sort_values().reset_index())
+fig_marque = px.bar(prix_marque, x="marque", y="prix",
+                    title=f"Prix moyen par enseigne ({carburant}, €/L)")
+fig_marque.update_yaxes(range=[prix_marque["prix"].min() - 0.05,
+                               prix_marque["prix"].max() + 0.05])
+st.plotly_chart(fig_marque, use_container_width=True)
+st.caption("⚠️ Axe vertical tronqué (ne part pas de 0) pour rendre "
+           "les écarts visibles. Enseignes d'au moins 10 relevés ; "
+           "identification par OSM (83 % des stations) avec repli Sirene.")
+
 st.subheader("Détail des stations")
 st.dataframe(vues.sort_values("prix"), use_container_width=True, height=300)
 
 st.info(
     "Données : « Prix des carburants en France - Flux instantané v2 » (DGCCRF, data.economie.gouv.fr), "
     "mises à jour toutes les 10 minutes. "
+    "Enseignes : pipeline maison de fusion DGCCRF × OpenStreetMap × Sirene "
+    "(cf. fusion_nationale.py). "
     "Vert = prix bas, rouge = prix élevé. Astuce : survolez un point pour voir la station."
 )

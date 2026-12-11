@@ -12,12 +12,14 @@ publiques de la DGCCRF.
 
 - **Carte interactive de France** : chaque station est un point coloré selon son prix
   (vert = pas cher, rouge = cher), avec cadrage automatique sur la sélection
-- **Survol détaillé** : commune, adresse et prix de chaque station
+- **Survol détaillé** : enseigne, commune, adresse et prix de chaque station
+- **Enseigne de chaque station** : enrichissement par un pipeline maison croisant
+  OpenStreetMap et Sirene (83 % des stations identifiées, méthode ci-dessous)
 - **Filtres** : carburant (Gazole, SP95, E10, E85, GPLc...), départements,
-  et stations ouvertes 24h/24
+  enseignes, et stations ouvertes 24h/24
 - **KPIs** : nombre de relevés, prix moyen, prix min et max
 - **Analyses** : distribution des prix, top 15 des départements les moins chers,
-  prix moyen par région
+  prix moyen par région, prix moyen par enseigne
 - **Transparence** : note sur les stations en rupture (sans prix relevé)
 - **Réglages d'affichage** : taille et opacité des points, recentrage automatique
 
@@ -39,7 +41,63 @@ publiques de la DGCCRF.
 - **Limites** : ne sont listées que les stations ayant relevé le carburant sélectionné ;
   les stations en rupture définitive sont signalées en note mais pas affichées
 
+## Enseignes des stations : pipeline DGCCRF × OpenStreetMap × Sirene
+
+Aucune source officielle ne dit *quelle enseigne exploite quelle station*. Le flux
+DGCCRF n'identifie les stations que par un numéro. Pour analyser les prix par
+enseigne (la vraie question d'un automobiliste), il fallait construire cette
+donnée en croisant trois sources publiques :
+
+| Source | Rôle | Atout | Limite |
+|---|---|---|---|
+| Flux DGCCRF | stations + prix | officiel, temps réel | aucune enseigne |
+| OpenStreetMap | enseigne des pompes | 87 % des stations taggées `brand` | qualité collaborative inégale |
+| Sirene (INSEE) | filet de sécurité | officiel, exhaustif | raison sociale ≠ enseigne (91 % « indépendants »), 30 % sans coordonnées |
+
+```mermaid
+flowchart LR
+    A[DGCCRF\n~9 800 stations + prix] --> C{Fusion\nappariement spatial\n≤ 150 m}
+    B[OpenStreetMap\n12 120 stations\n87 % avec enseigne] --> C
+    D[Sirene\n7 867 établissements\nrepli] --> C
+    C --> E[stations_finales.csv\n83 % des stations\navec enseigne]
+    E --> F[Dashboard\nfiltre + prix par enseigne]
+```
+
+**Méthode** (chaque script est relançable en une commande) :
+
+1. `sirene_stations.py` — extraction INSEE des établissements NAF 47.30Y
+   (stations-service) avec conversion Lambert-93 → WGS84 et dérivation de
+   l'enseigne depuis la raison sociale ; gère le quota de 30 req/min par
+   recul automatique
+2. `osm_stations.py` — parsing de l'extraction régionale Geofabrik
+   (fichier `.osm.pbf` local, index mémoire sobre) : stations `amenity=fuel`
+   avec leur tag `brand`
+3. `fusion_nationale.py` — appariement spatial par **KD-tree** (SciPy) :
+   les stations sont projetées en 3D sur la sphère unité, la recherche du
+   plus proche voisin est exacte et en O(n log n) ; priorité OSM,
+   repli Sirene, puis **normalisation** des orthographes (accents repliés :
+   `E.Leclerc`/`E. Leclerc` ; familles regroupées : `Total`/`TotalEnergies` ;
+   réseaux discount **conservés distincts** : `Total Access`, `Esso Express`,
+   `Netto`)
+
+**Résultat** : 8 153 / 9 835 stations (83 %) rattachées à leur enseigne, chaque
+ligne traçant sa source (`OSM`, `OSM (nom)`, `Sirene`) et sa distance
+d'appariement. Premier enseignement : sur le gazole, la grande distribution
+et le discount dominent (Intermarché en tête), loin devant les réseaux
+pétroliers classiques.
+
+**Limites assumées** :
+
+- Seuil d'appariement à **150 m** : au-delà, le risque de coller la mauvaise
+  enseigne en zone dense dépasse le gain de couverture
+- **17 % de stations non identifiées** (aires d'autoroute et zones rurales
+  moins cartographiées dans OSM) : affichées « Non identifiée » plutôt que
+  devinées
+- Les enseignes évoluent peu mais pas jamais : la table se régénère en
+  relançant le pipeline
+
 ## Méthode et choix techniques
+
 
 Nettoyage et intégration des données (autant d'étapes que d'erreurs rencontrées, chacune documentée) :
 
@@ -83,6 +141,12 @@ streamlit run app.py
 
 Le dashboard s'ouvre sur http://localhost:8501
 
+La table des enseignes (`stations_finales.csv`, ~2 Mo) est versionnée avec le
+dépôt : l'application démarre enrichie sans rien régénérer. Pour la produire
+de zéro, voir la section « Enseignes » ci-dessus (trois scripts, une commande
+chacun ; les données volumineuses, dont l'extraction OSM de la France,
+se téléchargent et restent hors dépôt via `.gitignore`).
+
 ## Perspectives d'évolution
 
 - [x] Charger les données réelles DGCCRF
@@ -92,14 +156,17 @@ Le dashboard s'ouvre sur http://localhost:8501
       avec repli sur fichier local
 - [x] V2 : colonnes libellées (départements et régions officiels), prix moyen
       par région, filtre 24h/24, note sur les ruptures, axes tronqués assumés
-- [ ] Ajouter les enseignes (croisement OpenStreetMap nécessaire : aucune source
-      officielle ne les fournit) et une analyse des prix par enseigne
+- [x] Ajouter les enseignes : pipeline DGCCRF × OSM × Sirene (appariement
+      spatial KD-tree à 150 m, normalisation des marques, 83 % de couverture),
+      filtre par enseigne et prix moyen par enseigne dans le dashboard
 - [x] Déploiement sur Streamlit Community Cloud :
       https://prix-carburants-france.streamlit.app/
 
 ## Stack
 
-Python 3 · pandas · Streamlit · Plotly
+Python 3 · pandas · Streamlit · Plotly · requests
+Pipeline enseignes : SciPy (KD-tree) · pyosmium (parsing OpenStreetMap) ·
+API Sirene (INSEE)
 
 ## Auteur
 
